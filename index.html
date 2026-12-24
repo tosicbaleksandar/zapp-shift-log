@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zapp — Pregled smena kurira</title>
+  <title>Zapp — Operativni izveštaji</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -16,10 +16,14 @@
       --primary-hover: #1d4ed8;
       --green-bg: #dcfce7;
       --green-text: #166534;
+      --red-bg: #fee2e2;
+      --red-text: #991b1b;
+      --amber-bg: #fef3c7;
+      --amber-text: #92400e;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
-    .container { max-width: 1000px; margin: 0 auto; }
+    .container { max-width: 1100px; margin: 0 auto; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -27,17 +31,18 @@
       padding: 20px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
-    h1 { margin: 0 0 16px; font-size: 22px; }
+    h1 { margin: 0; font-size: 20px; }
     .hidden { display: none !important; }
 
     /* Login */
     #login-box { max-width: 380px; margin: 60px auto; }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-    input[type="email"], input[type="password"], input[type="date"], input[type="text"] {
-      width: 100%; padding: 9px 12px; border: 1px solid var(--border);
-      border-radius: 6px; font-size: 14px; background: #fff;
+    input[type="email"], input[type="password"], input[type="date"], input[type="text"], select {
+      padding: 9px 12px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 14px; background: #fff; color: var(--text);
     }
+    #login-box input { width: 100%; }
     button {
       padding: 9px 14px; border: none; border-radius: 6px;
       background: var(--primary); color: #fff; font-size: 14px;
@@ -48,11 +53,41 @@
     button.secondary:hover { background: #f3f4f6; }
     .error { color: #dc2626; font-size: 13px; margin-top: 8px; }
 
-    /* Toolbar & Tabs */
-    .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    /* Top Header with Left Dropdown */
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    #report-selector {
+      font-weight: 600;
+      font-size: 15px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 8px 12px;
+      cursor: pointer;
+      min-width: 220px;
+    }
+    .date-badge {
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Controls & Tabs */
     .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-    .controls input[type="date"] { width: auto; }
-    .controls input[type="text"] { width: 220px; }
+    .controls input[type="text"] { width: 230px; }
 
     .view-toggle {
       display: inline-flex;
@@ -77,7 +112,7 @@
 
     /* Stats */
     .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-    .stat { background: #f9fafb; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 145px; }
+    .stat { background: #f9fafb; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 150px; }
     .stat-label { font-size: 12px; color: var(--muted); }
     .stat-value { font-size: 18px; font-weight: 600; margin-top: 2px; }
 
@@ -87,16 +122,109 @@
     th { background: #f9fafb; font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; }
     tr:hover td { background: #f9fafb; }
     .muted-hm { color: var(--muted); font-size: 12px; margin-left: 4px; }
-    .badge-online {
+    .badge {
       display: inline-block; padding: 2px 8px; border-radius: 999px;
-      background: var(--green-bg); color: var(--green-text); font-weight: 600; font-size: 12px;
+      font-weight: 600; font-size: 12px;
     }
+    .badge-online { background: var(--green-bg); color: var(--green-text); }
+    .badge-danger { background: var(--red-bg); color: var(--red-text); }
+    .badge-warn { background: var(--amber-bg); color: var(--amber-text); }
     .empty { text-align: center; padding: 30px; color: var(--muted); }
+
+    /* Kill Switch Cards */
+    .ks-list { display: flex; flex-direction: column; gap: 14px; }
+    .ks-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      background: #fff;
+    }
+    .ks-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ks-time { font-size: 16px; font-weight: 600; }
+    .ks-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .ks-meta-item {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .ks-meta-label { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+    .ks-meta-val { font-size: 14px; font-weight: 600; }
+
+    /* Dropdowns inside Kill Switch card */
+    .ks-dropdowns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    details.ks-details {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fafafa;
+      overflow: hidden;
+    }
+    details.ks-details summary {
+      padding: 10px 12px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f3f4f6;
+      user-select: none;
+    }
+    details.ks-details summary::after {
+      content: "▾";
+      font-size: 12px;
+      color: var(--muted);
+    }
+    details.ks-details[open] summary::after {
+      content: "▴";
+    }
+    .ks-dropdown-body {
+      padding: 10px 12px;
+      max-height: 260px;
+      overflow-y: auto;
+      background: #fff;
+    }
+    .ks-driver-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .ks-store-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .ks-store-table th, .ks-store-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
 
     @media print {
       body { background: #fff; padding: 0; }
       .card { border: none; box-shadow: none; padding: 0; }
       .no-print { display: none !important; }
+      .ks-card { break-inside: avoid; }
+      .ks-dropdown-body { max-height: none; overflow: visible; }
     }
   </style>
 </head>
@@ -104,7 +232,7 @@
   <div class="container">
     <!-- LOGIN -->
     <div id="login-box" class="card hidden">
-      <h1>Prijava</h1>
+      <h1 style="margin-bottom: 16px;">Prijava</h1>
       <form id="login-form">
         <div class="field">
           <label for="email">Email</label>
@@ -122,76 +250,131 @@
     <!-- APP -->
     <div id="app" class="card hidden">
       <div class="header-row">
-        <h1>Smene kurira — <span id="title-date"></span></h1>
+        <div class="header-left">
+          <select id="report-selector" class="no-print" aria-label="Izbor izveštaja">
+            <option value="shifts">Smene kurira</option>
+            <option value="killswitch">Kill Switch reporting</option>
+          </select>
+          <h1 id="print-title" style="display:none;"></h1>
+          <span class="date-badge" id="title-date"></span>
+        </div>
         <button id="logout-btn" class="secondary no-print">Odjavi se</button>
       </div>
 
       <div class="controls no-print">
         <input id="date-picker" type="date" />
-        <input id="search-input" type="text" placeholder="Pretraži kurira..." />
+        <input id="search-input" type="text" placeholder="Pretraži..." />
         <button id="refresh-btn">Osveži</button>
         <button id="csv-btn" class="secondary">Izvezi CSV</button>
         <button id="print-btn" class="secondary">Štampaj</button>
       </div>
 
-      <div class="view-toggle no-print">
-        <button id="tab-shifts" class="active" type="button">Pojedinačne smene</button>
-        <button id="tab-summary" type="button">Zbirno po kuriru</button>
+      <!-- ===================== SEKCIJA 1: SMENE KURIRA ===================== -->
+      <div id="section-shifts">
+        <div class="view-toggle no-print">
+          <button id="tab-shifts" class="active" type="button">Pojedinačne smene</button>
+          <button id="tab-summary" type="button">Zbirno po kuriru</button>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">Aktivnih kurira</div>
+            <div class="stat-value" id="stat-drivers">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Ukupno smena</div>
+            <div class="stat-value" id="stat-total">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Trenutno u smeni</div>
+            <div class="stat-value" id="stat-online">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Ukupno sati</div>
+            <div class="stat-value" id="stat-hours">0.00 h</div>
+          </div>
+        </div>
+
+        <table>
+          <thead id="shifts-head"></thead>
+          <tbody id="shifts-body">
+            <tr><td colspan="5" class="empty">Učitavanje...</td></tr>
+          </tbody>
+        </table>
       </div>
 
-      <div class="stats">
-        <div class="stat">
-          <div class="stat-label">Aktivnih kurira</div>
-          <div class="stat-value" id="stat-drivers">0</div>
+      <!-- ===================== SEKCIJA 2: KILL SWITCH ===================== -->
+      <div id="section-killswitch" class="hidden">
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">Ukupno gašenja</div>
+            <div class="stat-value" id="ks-stat-runs">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Ukupno trajanje</div>
+            <div class="stat-value" id="ks-stat-mins">0 min</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Prosek narudžbi / kurir</div>
+            <div class="stat-value" id="ks-stat-avg">0.00</div>
+          </div>
         </div>
-        <div class="stat">
-          <div class="stat-label">Ukupno smena</div>
-          <div class="stat-value" id="stat-total">0</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">Trenutno u smeni</div>
-          <div class="stat-value" id="stat-online">0</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">Ukupno sati</div>
-          <div class="stat-value" id="stat-hours">0.00 h</div>
+
+        <div id="ks-container" class="ks-list">
+          <div class="empty">Učitavanje...</div>
         </div>
       </div>
-
-      <table>
-        <thead id="shifts-head"></thead>
-        <tbody id="shifts-body">
-          <tr><td colspan="5" class="empty">Učitavanje...</td></tr>
-        </tbody>
-      </table>
     </div>
   </div>
 
   <script>
     const SUPABASE_URL = "https://teawiminmqsdvlmhmitx.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRlYXdpbWlubXFzZHZsbWhtaXR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NzMyNjYsImV4cCI6MjExMzQ0OTI2Nn0.zw7gE1O5HbRIuqkoq3kaly1RX7TL__XS0e9r0a2KD4s";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRlYXdpbWlubXFzZHZsbWhtaXR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NzMyNjYsImV4cCI6MjExMzQ0OTI2Nn0.zw7gE1O5HbRIuqkoq3kaly1RX7TL__XS0e9r0a2KD4";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    // DOM elementi
     const loginBox = document.getElementById("login-box");
     const appBox = document.getElementById("app");
     const loginForm = document.getElementById("login-form");
     const loginError = document.getElementById("login-error");
+    const reportSelector = document.getElementById("report-selector");
     const datePicker = document.getElementById("date-picker");
     const searchInput = document.getElementById("search-input");
     const titleDate = document.getElementById("title-date");
+
+    const sectionShifts = document.getElementById("section-shifts");
+    const sectionKs = document.getElementById("section-killswitch");
     const thead = document.getElementById("shifts-head");
     const tbody = document.getElementById("shifts-body");
     const tabShifts = document.getElementById("tab-shifts");
     const tabSummary = document.getElementById("tab-summary");
+    const ksContainer = document.getElementById("ks-container");
 
-    let allRows = [];
-    let viewMode = "shifts"; // "shifts" | "summary"
+    // Stanje
+    let activeReport = "shifts"; // "shifts" | "killswitch"
+    let shiftsViewMode = "shifts"; // "shifts" | "summary"
+    let allShiftRows = [];
+    let allKsRuns = [];
+    let ksStoresByRun = new Map();
 
+    // ===================== POMOĆNE FUNKCIJE =====================
     function getTodayLocal() {
-      const now = new Date();
-      const offset = now.getTimezoneOffset() * 60000;
-      return new Date(now - offset).toISOString().slice(0, 10);
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sarajevo" }).format(new Date());
+    }
+
+    function toLocalDateStr(iso) {
+      if (!iso) return "";
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sarajevo" }).format(new Date(iso));
+    }
+
+    function formatTimeLocal(iso) {
+      if (!iso) return "—";
+      return new Intl.DateTimeFormat("sr-BA", {
+        timeZone: "Europe/Sarajevo",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(iso));
     }
 
     function formatHm(decimalHours) {
@@ -209,16 +392,57 @@
         .replace(/"/g, "&quot;");
     }
 
-    function getFilteredRows() {
-      const q = searchInput.value.trim().toLowerCase();
-      return q
-        ? allRows.filter((r) => (r.driver_name || "").toLowerCase().includes(q))
-        : allRows;
+    function calcDurationMinutes(run) {
+      if (run.duration_seconds != null) {
+        return Math.round(Number(run.duration_seconds) / 60);
+      }
+      if (run.shutdown_at && run.restored_at) {
+        return Math.round((new Date(run.restored_at) - new Date(run.shutdown_at)) / 60000);
+      }
+      if (run.shutdown_at && !run.restored_at) {
+        return Math.max(0, Math.round((Date.now() - new Date(run.shutdown_at)) / 60000));
+      }
+      return 0;
     }
 
-    function buildSummary(rows) {
-      const map = new Map();
+    function parseDriversJson(raw) {
+      if (!raw) return [];
+      let arr = raw;
+      if (typeof raw === "string") {
+        try { arr = JSON.parse(raw); } catch { return []; }
+      }
+      if (!Array.isArray(arr)) {
+        arr = arr.drivers || arr.list || arr.items || Object.values(arr);
+      }
+      if (!Array.isArray(arr)) return [];
 
+      return arr.map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const name =
+            item.name ||
+            item.driver_name ||
+            item.title ||
+            `${item.first_name ?? ""} ${item.last_name ?? ""}`.trim() ||
+            item.id ||
+            "Nepoznat kurir";
+          const tasks = item.active_task_count ?? item.orders ?? item.deliveries;
+          return tasks != null ? `${name} (dostava: ${tasks})` : name;
+        }
+        return String(item);
+      });
+    }
+
+    // ===================== MODUL 1: SMENE KURIRA =====================
+    function getFilteredShiftRows() {
+      const q = searchInput.value.trim().toLowerCase();
+      return q
+        ? allShiftRows.filter((r) => (r.driver_name || "").toLowerCase().includes(q))
+        : allShiftRows;
+    }
+
+    function buildShiftSummary(rows) {
+      const map = new Map();
       for (const r of rows) {
         const key = r.driver_id || r.driver_name;
         if (!map.has(key)) {
@@ -241,13 +465,11 @@
           entry.last_end = r.iskljucenje;
         }
       }
-
       return Array.from(map.values()).sort((a, b) => b.total_hours - a.total_hours);
     }
 
     async function loadShifts() {
       const selectedDate = datePicker.value;
-      titleDate.textContent = selectedDate;
       tbody.innerHTML = '<tr><td colspan="5" class="empty">Učitavanje...</td></tr>';
 
       const { data, error } = await sb
@@ -261,13 +483,13 @@
         return;
       }
 
-      allRows = data || [];
-      renderTable();
+      allShiftRows = data || [];
+      renderShifts();
     }
 
-    function renderTable() {
-      const filtered = getFilteredRows();
-      const summary = buildSummary(filtered);
+    function renderShifts() {
+      const filtered = getFilteredShiftRows();
+      const summary = buildShiftSummary(filtered);
 
       document.getElementById("stat-drivers").textContent = summary.length;
       document.getElementById("stat-total").textContent = filtered.length;
@@ -275,7 +497,7 @@
       const totalHours = filtered.reduce((sum, r) => sum + Number(r.trajanje_sati || 0), 0);
       document.getElementById("stat-hours").textContent = `${totalHours.toFixed(2)} h`;
 
-      if (viewMode === "shifts") {
+      if (shiftsViewMode === "shifts") {
         thead.innerHTML = `
           <tr>
             <th>Kurir</th>
@@ -293,7 +515,7 @@
           <tr>
             <td>${escapeHtml(r.driver_name)}</td>
             <td>${r.ukljucenje}</td>
-            <td>${r.iskljucenje === "U smeni" ? '<span class="badge-online">U smeni</span>' : r.iskljucenje}</td>
+            <td>${r.iskljucenje === "U smeni" ? '<span class="badge badge-online">U smeni</span>' : r.iskljucenje}</td>
             <td>${Number(r.trajanje_sati || 0).toFixed(2)} h <span class="muted-hm">(${formatHm(r.trajanje_sati)})</span></td>
           </tr>
         `).join("");
@@ -317,46 +539,230 @@
             <td>${escapeHtml(d.driver_name)}</td>
             <td>${d.count}</td>
             <td>${d.first_start}</td>
-            <td>${d.is_online ? '<span class="badge-online">U smeni</span>' : d.last_end}</td>
+            <td>${d.is_online ? '<span class="badge badge-online">U smeni</span>' : d.last_end}</td>
             <td><strong>${d.total_hours.toFixed(2)} h</strong> <span class="muted-hm">(${formatHm(d.total_hours)})</span></td>
           </tr>
         `).join("");
       }
     }
 
-    function exportCsv() {
-      const filtered = getFilteredRows();
-      if (filtered.length === 0) return;
+    // ===================== MODUL 2: KILL SWITCH =====================
+    async function loadKillSwitch() {
+      const selectedDate = datePicker.value;
+      ksContainer.innerHTML = '<div class="empty">Učitavanje...</div>';
 
+      // Širi UTC prozor (-1 dan do +2 dana) pa precizno filtriranje po Europe/Sarajevo datumu
+      const base = new Date(`${selectedDate}T00:00:00Z`);
+      const fromIso = new Date(base.getTime() - 24 * 3600 * 1000).toISOString();
+      const toIso = new Date(base.getTime() + 48 * 3600 * 1000).toISOString();
+
+      const { data: runs, error } = await sb
+        .from("killswitch_runs")
+        .select("*")
+        .gte("shutdown_at", fromIso)
+        .lte("shutdown_at", toIso)
+        .order("shutdown_at", { ascending: false });
+
+      if (error) {
+        ksContainer.innerHTML = `<div class="empty">Greška: ${escapeHtml(error.message)}</div>`;
+        return;
+      }
+
+      allKsRuns = (runs || []).filter((r) => toLocalDateStr(r.shutdown_at) === selectedDate);
+      ksStoresByRun = new Map();
+
+      if (allKsRuns.length > 0) {
+        const runIds = allKsRuns.map((r) => r.id);
+        const { data: stores, error: stErr } = await sb
+          .from("killswitch_run_stores")
+          .select("run_id, store_name, restore_decision, restored_at, schedule_text")
+          .in("run_id", runIds)
+          .order("store_name", { ascending: true });
+
+        if (!stErr && stores) {
+          for (const st of stores) {
+            if (!ksStoresByRun.has(st.run_id)) ksStoresByRun.set(st.run_id, []);
+            ksStoresByRun.get(st.run_id).push(st);
+          }
+        }
+      }
+
+      renderKillSwitch();
+    }
+
+    function getFilteredKsRuns() {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) return allKsRuns;
+
+      return allKsRuns.filter((run) => {
+        const drivers = parseDriversJson(run.active_drivers_json).join(" ").toLowerCase();
+        const stores = (ksStoresByRun.get(run.id) || []).map((s) => s.store_name).join(" ").toLowerCase();
+        const meta = `${run.triggered_by ?? ""} ${run.restored_by ?? ""} ${run.city_slug ?? ""} ${run.status ?? ""}`.toLowerCase();
+        return meta.includes(q) || drivers.includes(q) || stores.includes(q);
+      });
+    }
+
+    function renderKillSwitch() {
+      const filtered = getFilteredKsRuns();
+
+      const totalMins = filtered.reduce((sum, r) => sum + calcDurationMinutes(r), 0);
+      const validAvgs = filtered.filter((r) => r.avg_orders_per_driver != null);
+      const avgRatio = validAvgs.length
+        ? validAvgs.reduce((sum, r) => sum + Number(r.avg_orders_per_driver), 0) / validAvgs.length
+        : 0;
+
+      document.getElementById("ks-stat-runs").textContent = filtered.length;
+      document.getElementById("ks-stat-mins").textContent = `${totalMins} min`;
+      document.getElementById("ks-stat-avg").textContent = avgRatio.toFixed(2);
+
+      if (filtered.length === 0) {
+        ksContainer.innerHTML = '<div class="empty">Nema zabeleženih Kill Switch gašenja za ovaj dan.</div>';
+        return;
+      }
+
+      ksContainer.innerHTML = filtered.map((run) => {
+        const mins = calcDurationMinutes(run);
+        const isOpen = !run.restored_at;
+        const drivers = parseDriversJson(run.active_drivers_json);
+        const stores = ksStoresByRun.get(run.id) || [];
+
+        const driversCount = run.active_drivers_count ?? drivers.length;
+        const storesTotal = run.stores_total ?? stores.length;
+        const storesRestored = run.stores_restored ?? stores.filter((s) => s.restored_at).length;
+
+        const statusBadge = isOpen
+          ? '<span class="badge badge-danger">Gašenje u toku</span>'
+          : `<span class="badge badge-online">${escapeHtml(run.status || "Vraćeno")}</span>`;
+
+        const driversHtml = drivers.length
+          ? `<ol class="ks-driver-list">${drivers.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ol>`
+          : '<div style="font-size:13px;color:var(--muted);">Nema sačuvanih imena kurira.</div>';
+
+        const storesHtml = stores.length
+          ? `
+            <table class="ks-store-table">
+              <thead>
+                <tr>
+                  <th>Restoran</th>
+                  <th>Odluka / Status</th>
+                  <th>Vraćeno</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${stores.map((s) => `
+                  <tr>
+                    <td>${escapeHtml(s.store_name)}</td>
+                    <td>${escapeHtml(s.restore_decision || "—")}</td>
+                    <td>${formatTimeLocal(s.restored_at)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`
+          : '<div style="font-size:13px;color:var(--muted);">Nema detalja restorana za ovo gašenje.</div>';
+
+        return `
+          <div class="ks-card">
+            <div class="ks-card-top">
+              <div>
+                <span class="ks-time">${formatTimeLocal(run.shutdown_at)} → ${isOpen ? "U toku" : formatTimeLocal(run.restored_at)}</span>
+                <span class="muted-hm" style="margin-left:8px;">(${mins} min)</span>
+              </div>
+              <div>${statusBadge}</div>
+            </div>
+
+            <div class="ks-meta-grid">
+              <div class="ks-meta-item">
+                <div class="ks-meta-label">Trajanje gašenja</div>
+                <div class="ks-meta-val">${mins} min</div>
+              </div>
+              <div class="ks-meta-item">
+                <div class="ks-meta-label">Gasio</div>
+                <div class="ks-meta-val">${escapeHtml(run.triggered_by || "—")}</div>
+              </div>
+              <div class="ks-meta-item">
+                <div class="ks-meta-label">Vratio</div>
+                <div class="ks-meta-val">${escapeHtml(run.restored_by || (isOpen ? "U toku" : "—"))}</div>
+              </div>
+              <div class="ks-meta-item">
+                <div class="ks-meta-label">Narudžbe / Prosek</div>
+                <div class="ks-meta-val">${run.zapp_orders_count ?? "—"} <span class="muted-hm">(${run.avg_orders_per_driver != null ? Number(run.avg_orders_per_driver).toFixed(2) : "—"} / kurir)</span></div>
+              </div>
+            </div>
+
+            <div class="ks-dropdowns">
+              <details class="ks-details">
+                <summary>${driversCount} aktivnih kurira</summary>
+                <div class="ks-dropdown-body">${driversHtml}</div>
+              </details>
+
+              <details class="ks-details">
+                <summary>${storesTotal} restorana <span class="muted-hm">(vraćeno: ${storesRestored})</span></summary>
+                <div class="ks-dropdown-body">${storesHtml}</div>
+              </details>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ===================== CSV IZVOZ =====================
+    function exportCsv() {
       let lines = [];
       let filename = "";
 
-      if (viewMode === "shifts") {
-        lines = [
-          ["Kurir", "Datum", "Ukljucenje", "Iskljucenje", "Trajanje (h)"].join(","),
-          ...filtered.map((r) => [
-            `"${String(r.driver_name).replace(/"/g, '""')}"`,
-            r.datum,
-            r.ukljucenje,
-            r.iskljucenje,
-            Number(r.trajanje_sati || 0).toFixed(2),
-          ].join(",")),
-        ];
-        filename = `smene_${datePicker.value}.csv`;
+      if (activeReport === "shifts") {
+        const filtered = getFilteredShiftRows();
+        if (filtered.length === 0) return;
+
+        if (shiftsViewMode === "shifts") {
+          lines = [
+            ["Kurir", "Datum", "Ukljucenje", "Iskljucenje", "Trajanje (h)"].join(","),
+            ...filtered.map((r) => [
+              `"${String(r.driver_name).replace(/"/g, '""')}"`,
+              r.datum,
+              r.ukljucenje,
+              r.iskljucenje,
+              Number(r.trajanje_sati || 0).toFixed(2),
+            ].join(",")),
+          ];
+          filename = `smene_${datePicker.value}.csv`;
+        } else {
+          const summary = buildShiftSummary(filtered);
+          lines = [
+            ["Kurir", "Datum", "Broj ukljucenja", "Prvo ukljucenje", "Poslednje iskljucenje", "Ukupno sati (h)"].join(","),
+            ...summary.map((d) => [
+              `"${String(d.driver_name).replace(/"/g, '""')}"`,
+              datePicker.value,
+              d.count,
+              d.first_start,
+              d.last_end,
+              d.total_hours.toFixed(2),
+            ].join(",")),
+          ];
+          filename = `smene_zbirno_${datePicker.value}.csv`;
+        }
       } else {
-        const summary = buildSummary(filtered);
+        const filtered = getFilteredKsRuns();
+        if (filtered.length === 0) return;
+
         lines = [
-          ["Kurir", "Datum", "Broj ukljucenja", "Prvo ukljucenje", "Poslednje iskljucenje", "Ukupno sati (h)"].join(","),
-          ...summary.map((d) => [
-            `"${String(d.driver_name).replace(/"/g, '""')}"`,
+          ["Datum", "Gasenje", "Vracanje", "Trajanje (min)", "Status", "Gasio", "Vratio", "Aktivni kuriri", "Narudzbe", "Prosek po kuriru", "Restorani ukupno", "Restorani vraceno"].join(","),
+          ...filtered.map((r) => [
             datePicker.value,
-            d.count,
-            d.first_start,
-            d.last_end,
-            d.total_hours.toFixed(2),
+            formatTimeLocal(r.shutdown_at),
+            r.restored_at ? formatTimeLocal(r.restored_at) : "U toku",
+            calcDurationMinutes(r),
+            `"${String(r.status || "").replace(/"/g, '""')}"`,
+            `"${String(r.triggered_by || "").replace(/"/g, '""')}"`,
+            `"${String(r.restored_by || "").replace(/"/g, '""')}"`,
+            r.active_drivers_count ?? "",
+            r.zapp_orders_count ?? "",
+            r.avg_orders_per_driver ?? "",
+            r.stores_total ?? "",
+            r.stores_restored ?? "",
           ].join(",")),
         ];
-        filename = `smene_zbirno_${datePicker.value}.csv`;
+        filename = `killswitch_${datePicker.value}.csv`;
       }
 
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -368,11 +774,27 @@
       URL.revokeObjectURL(url);
     }
 
-    function setViewMode(mode) {
-      viewMode = mode;
+    // ===================== NAVIGACIJA I SESIJA =====================
+    function loadCurrentReport() {
+      titleDate.textContent = datePicker.value;
+      if (activeReport === "shifts") {
+        searchInput.placeholder = "Pretraži kurira...";
+        sectionShifts.classList.remove("hidden");
+        sectionKs.classList.add("hidden");
+        loadShifts();
+      } else {
+        searchInput.placeholder = "Pretraži (operater, kurir, restoran)...";
+        sectionShifts.classList.add("hidden");
+        sectionKs.classList.remove("hidden");
+        loadKillSwitch();
+      }
+    }
+
+    function setShiftsViewMode(mode) {
+      shiftsViewMode = mode;
       tabShifts.classList.toggle("active", mode === "shifts");
       tabSummary.classList.toggle("active", mode === "summary");
-      renderTable();
+      renderShifts();
     }
 
     async function checkSession() {
@@ -381,7 +803,7 @@
         loginBox.classList.add("hidden");
         appBox.classList.remove("hidden");
         if (!datePicker.value) datePicker.value = getTodayLocal();
-        loadShifts();
+        loadCurrentReport();
       } else {
         appBox.classList.add("hidden");
         loginBox.classList.remove("hidden");
@@ -407,11 +829,20 @@
       checkSession();
     });
 
-    tabShifts.addEventListener("click", () => setViewMode("shifts"));
-    tabSummary.addEventListener("click", () => setViewMode("summary"));
-    datePicker.addEventListener("change", loadShifts);
-    searchInput.addEventListener("input", renderTable);
-    document.getElementById("refresh-btn").addEventListener("click", loadShifts);
+    reportSelector.addEventListener("change", () => {
+      activeReport = reportSelector.value;
+      searchInput.value = "";
+      loadCurrentReport();
+    });
+
+    tabShifts.addEventListener("click", () => setShiftsViewMode("shifts"));
+    tabSummary.addEventListener("click", () => setShiftsViewMode("summary"));
+    datePicker.addEventListener("change", loadCurrentReport);
+    searchInput.addEventListener("input", () => {
+      if (activeReport === "shifts") renderShifts();
+      else renderKillSwitch();
+    });
+    document.getElementById("refresh-btn").addEventListener("click", loadCurrentReport);
     document.getElementById("csv-btn").addEventListener("click", exportCsv);
     document.getElementById("print-btn").addEventListener("click", () => window.print());
 
