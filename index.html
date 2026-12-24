@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zapp — Pregled smena kurira</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --green-bg: #dcfce7;
+      --green-text: #166534;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    h1 { margin: 0 0 16px; font-size: 22px; }
+    .hidden { display: none !important; }
+
+    /* Login */
+    #login-box { max-width: 380px; margin: 60px auto; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    input[type="email"], input[type="password"], input[type="date"], input[type="text"] {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 14px; background: #fff;
+    }
+    button {
+      padding: 9px 14px; border: none; border-radius: 6px;
+      background: var(--primary); color: #fff; font-size: 14px;
+      font-weight: 500; cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    button.secondary:hover { background: #f3f4f6; }
+    .error { color: #dc2626; font-size: 13px; margin-top: 8px; }
+
+    /* Toolbar & Tabs */
+    .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .controls input[type="date"] { width: auto; }
+    .controls input[type="text"] { width: 220px; }
+
+    .view-toggle {
+      display: inline-flex;
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      margin-bottom: 16px;
+    }
+    .view-toggle button {
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .view-toggle button.active {
+      background: #fff;
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    /* Stats */
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .stat { background: #f9fafb; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 145px; }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-value { font-size: 18px; font-weight: 600; margin-top: 2px; }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #f9fafb; font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+    tr:hover td { background: #f9fafb; }
+    .muted-hm { color: var(--muted); font-size: 12px; margin-left: 4px; }
+    .badge-online {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      background: var(--green-bg); color: var(--green-text); font-weight: 600; font-size: 12px;
+    }
+    .empty { text-align: center; padding: 30px; color: var(--muted); }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .card { border: none; box-shadow: none; padding: 0; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- LOGIN -->
+    <div id="login-box" class="card hidden">
+      <h1>Prijava</h1>
+      <form id="login-form">
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" required />
+        </div>
+        <div class="field">
+          <label for="password">Lozinka</label>
+          <input id="password" type="password" required />
+        </div>
+        <button type="submit" style="width:100%">Prijavi se</button>
+        <div id="login-error" class="error"></div>
+      </form>
+    </div>
+
+    <!-- APP -->
+    <div id="app" class="card hidden">
+      <div class="header-row">
+        <h1>Smene kurira — <span id="title-date"></span></h1>
+        <button id="logout-btn" class="secondary no-print">Odjavi se</button>
+      </div>
+
+      <div class="controls no-print">
+        <input id="date-picker" type="date" />
+        <input id="search-input" type="text" placeholder="Pretraži kurira..." />
+        <button id="refresh-btn">Osveži</button>
+        <button id="csv-btn" class="secondary">Izvezi CSV</button>
+        <button id="print-btn" class="secondary">Štampaj</button>
+      </div>
+
+      <div class="view-toggle no-print">
+        <button id="tab-shifts" class="active" type="button">Pojedinačne smene</button>
+        <button id="tab-summary" type="button">Zbirno po kuriru</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">Aktivnih kurira</div>
+          <div class="stat-value" id="stat-drivers">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Ukupno smena</div>
+          <div class="stat-value" id="stat-total">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Trenutno u smeni</div>
+          <div class="stat-value" id="stat-online">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Ukupno sati</div>
+          <div class="stat-value" id="stat-hours">0.00 h</div>
+        </div>
+      </div>
+
+      <table>
+        <thead id="shifts-head"></thead>
+        <tbody id="shifts-body">
+          <tr><td colspan="5" class="empty">Učitavanje...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://teawiminmqsdvlmhmitx.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRlYXdpbWlubXFzZHZsbWhtaXR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NzMyNjYsImV4cCI6MjExMzQ0OTI2Nn0.zw7gE1O5HbRIuqkoq3kaly1RX7TL__XS0e9r0a2KD4s";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const loginBox = document.getElementById("login-box");
+    const appBox = document.getElementById("app");
+    const loginForm = document.getElementById("login-form");
+    const loginError = document.getElementById("login-error");
+    const datePicker = document.getElementById("date-picker");
+    const searchInput = document.getElementById("search-input");
+    const titleDate = document.getElementById("title-date");
+    const thead = document.getElementById("shifts-head");
+    const tbody = document.getElementById("shifts-body");
+    const tabShifts = document.getElementById("tab-shifts");
+    const tabSummary = document.getElementById("tab-summary");
+
+    let allRows = [];
+    let viewMode = "shifts"; // "shifts" | "summary"
+
+    function getTodayLocal() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now - offset).toISOString().slice(0, 10);
+    }
+
+    function formatHm(decimalHours) {
+      const totalMins = Math.round(Number(decimalHours || 0) * 60);
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      return `${h}h ${String(m).padStart(2, "0")}m`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getFilteredRows() {
+      const q = searchInput.value.trim().toLowerCase();
+      return q
+        ? allRows.filter((r) => (r.driver_name || "").toLowerCase().includes(q))
+        : allRows;
+    }
+
+    function buildSummary(rows) {
+      const map = new Map();
+
+      for (const r of rows) {
+        const key = r.driver_id || r.driver_name;
+        if (!map.has(key)) {
+          map.set(key, {
+            driver_name: r.driver_name,
+            count: 0,
+            first_start: r.ukljucenje,
+            last_end: r.iskljucenje,
+            is_online: false,
+            total_hours: 0,
+          });
+        }
+        const entry = map.get(key);
+        entry.count += 1;
+        entry.total_hours += Number(r.trajanje_sati || 0);
+        if (r.iskljucenje === "U smeni") {
+          entry.is_online = true;
+          entry.last_end = "U smeni";
+        } else if (!entry.is_online) {
+          entry.last_end = r.iskljucenje;
+        }
+      }
+
+      return Array.from(map.values()).sort((a, b) => b.total_hours - a.total_hours);
+    }
+
+    async function loadShifts() {
+      const selectedDate = datePicker.value;
+      titleDate.textContent = selectedDate;
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">Učitavanje...</td></tr>';
+
+      const { data, error } = await sb
+        .from("driver_shifts_view")
+        .select("driver_id, driver_name, datum, ukljucenje, iskljucenje, trajanje_sati")
+        .eq("datum", selectedDate)
+        .order("ukljucenje", { ascending: true });
+
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty">Greška: ${escapeHtml(error.message)}</td></tr>`;
+        return;
+      }
+
+      allRows = data || [];
+      renderTable();
+    }
+
+    function renderTable() {
+      const filtered = getFilteredRows();
+      const summary = buildSummary(filtered);
+
+      document.getElementById("stat-drivers").textContent = summary.length;
+      document.getElementById("stat-total").textContent = filtered.length;
+      document.getElementById("stat-online").textContent = summary.filter((d) => d.is_online).length;
+      const totalHours = filtered.reduce((sum, r) => sum + Number(r.trajanje_sati || 0), 0);
+      document.getElementById("stat-hours").textContent = `${totalHours.toFixed(2)} h`;
+
+      if (viewMode === "shifts") {
+        thead.innerHTML = `
+          <tr>
+            <th>Kurir</th>
+            <th>Uključenje</th>
+            <th>Isključenje</th>
+            <th>Trajanje</th>
+          </tr>`;
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" class="empty">Nema zabeleženih smena za ovaj dan.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = filtered.map((r) => `
+          <tr>
+            <td>${escapeHtml(r.driver_name)}</td>
+            <td>${r.ukljucenje}</td>
+            <td>${r.iskljucenje === "U smeni" ? '<span class="badge-online">U smeni</span>' : r.iskljucenje}</td>
+            <td>${Number(r.trajanje_sati || 0).toFixed(2)} h <span class="muted-hm">(${formatHm(r.trajanje_sati)})</span></td>
+          </tr>
+        `).join("");
+      } else {
+        thead.innerHTML = `
+          <tr>
+            <th>Kurir</th>
+            <th>Br. uključenja</th>
+            <th>Prvo uključenje</th>
+            <th>Poslednje isključenje</th>
+            <th>Ukupno sati</th>
+          </tr>`;
+
+        if (summary.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="empty">Nema zabeleženih smena za ovaj dan.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = summary.map((d) => `
+          <tr>
+            <td>${escapeHtml(d.driver_name)}</td>
+            <td>${d.count}</td>
+            <td>${d.first_start}</td>
+            <td>${d.is_online ? '<span class="badge-online">U smeni</span>' : d.last_end}</td>
+            <td><strong>${d.total_hours.toFixed(2)} h</strong> <span class="muted-hm">(${formatHm(d.total_hours)})</span></td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    function exportCsv() {
+      const filtered = getFilteredRows();
+      if (filtered.length === 0) return;
+
+      let lines = [];
+      let filename = "";
+
+      if (viewMode === "shifts") {
+        lines = [
+          ["Kurir", "Datum", "Ukljucenje", "Iskljucenje", "Trajanje (h)"].join(","),
+          ...filtered.map((r) => [
+            `"${String(r.driver_name).replace(/"/g, '""')}"`,
+            r.datum,
+            r.ukljucenje,
+            r.iskljucenje,
+            Number(r.trajanje_sati || 0).toFixed(2),
+          ].join(",")),
+        ];
+        filename = `smene_${datePicker.value}.csv`;
+      } else {
+        const summary = buildSummary(filtered);
+        lines = [
+          ["Kurir", "Datum", "Broj ukljucenja", "Prvo ukljucenje", "Poslednje iskljucenje", "Ukupno sati (h)"].join(","),
+          ...summary.map((d) => [
+            `"${String(d.driver_name).replace(/"/g, '""')}"`,
+            datePicker.value,
+            d.count,
+            d.first_start,
+            d.last_end,
+            d.total_hours.toFixed(2),
+          ].join(",")),
+        ];
+        filename = `smene_zbirno_${datePicker.value}.csv`;
+      }
+
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      tabShifts.classList.toggle("active", mode === "shifts");
+      tabSummary.classList.toggle("active", mode === "summary");
+      renderTable();
+    }
+
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        loginBox.classList.add("hidden");
+        appBox.classList.remove("hidden");
+        if (!datePicker.value) datePicker.value = getTodayLocal();
+        loadShifts();
+      } else {
+        appBox.classList.add("hidden");
+        loginBox.classList.remove("hidden");
+      }
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.textContent = "";
+      const { error } = await sb.auth.signInWithPassword({
+        email: document.getElementById("email").value,
+        password: document.getElementById("password").value,
+      });
+      if (error) {
+        loginError.textContent = error.message;
+      } else {
+        checkSession();
+      }
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      checkSession();
+    });
+
+    tabShifts.addEventListener("click", () => setViewMode("shifts"));
+    tabSummary.addEventListener("click", () => setViewMode("summary"));
+    datePicker.addEventListener("change", loadShifts);
+    searchInput.addEventListener("input", renderTable);
+    document.getElementById("refresh-btn").addEventListener("click", loadShifts);
+    document.getElementById("csv-btn").addEventListener("click", exportCsv);
+    document.getElementById("print-btn").addEventListener("click", () => window.print());
+
+    checkSession();
+  </script>
+</body>
+</html>
