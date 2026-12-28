@@ -585,7 +585,7 @@
       });
 
       const pool = [...couriers].sort((a, b) =>
-        (Number(b.aktivnih_dana >= 7) - Number(a.aktivnih_dana >= 7)) ||
+        (Number(b.aktivnih_dana >= 14) - Number(a.aktivnih_dana >= 14)) ||
         (b.cap_po_satu - a.cap_po_satu) ||
         (b.aktivnih_dana - a.aktivnih_dana)
       );
@@ -595,14 +595,16 @@
         const isBike = c.vozilo === "bicikl";
         let best = { id: "off", score: -Infinity };
         for (const sh of activeShifts) {
-          let deficit = 0, over = 0;
+          let deficit = 0, over = 0, hardOver = 0;
           for (let h = sh.start; h < sh.end; h++) {
             const need = isBike ? needB[h] : needA[h];
             const have = isBike ? usedB[h] : usedA[h];
             if (have < need) deficit += (need - have);
+            else if (have >= need + 1) hardOver += 1;
             else over += 1;
           }
-          const score = deficit * 10 - over * 0.4;
+          if (deficit === 0) continue;
+          const score = deficit * 10 - over * 0.5 - hardOver * 8;
           if (score > best.score) best = { id: sh.id, score };
         }
         assignments[`${day}_${c.agent_id}`] = best.id;
@@ -719,9 +721,10 @@
           .filter((c) => !EXCLUDED_NAMES.has(normKey(c.ime || c.agent_title)))
           .map(normalizeCourier);
 
+        const saved = loadPlannerAssignments();
         const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
         [...new Set(demandRows.map((r) => r.datum))].forEach((d) => autoAssignDay(d, buf));
-        assignments = { ...assignments, ...loadPlannerAssignments() };
+        assignments = { ...assignments, ...saved };
         savePlannerAssignments();
         plannerLoaded = true;
         renderPlanner();
@@ -774,11 +777,15 @@
       renderPlanner();
     });
     document.getElementById("sp-buffer").addEventListener("input", () => {
-      autoAssignDay(document.getElementById("sp-day-select").value, parseFloat(document.getElementById("sp-buffer").value || "12.5"));
+      assignments = {};
+      const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
+      [...new Set(demandRows.map((r) => r.datum))].forEach((d) => autoAssignDay(d, buf));
       renderPlanner();
     });
     document.getElementById("sp-auto-btn").addEventListener("click", () => {
-      autoAssignDay(document.getElementById("sp-day-select").value, parseFloat(document.getElementById("sp-buffer").value || "12.5"));
+      const day = document.getElementById("sp-day-select").value;
+      const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
+      autoAssignDay(day, buf);
       renderPlanner();
     });
     document.getElementById("sp-reset-btn").addEventListener("click", () => {
