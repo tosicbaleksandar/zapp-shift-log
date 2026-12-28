@@ -105,7 +105,11 @@
     #planner-view tr.ok td { background: var(--green-bg); }
     #planner-view tr.warn td { background: var(--warn-bg); }
     #planner-view tr.err td { background: var(--err-bg); }
-    .planner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
+    .planner-toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin: 16px 0 8px;
+    }
+    .planner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
     .planner-list { max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: #fff; }
     .shift-group-header {
       font-size: 12px; font-weight: 600; color: var(--muted);
@@ -211,7 +215,7 @@
               <input id="sp-buffer" type="number" value="12.5" step="0.5" min="0" max="40" style="width:76px;" />
             </label>
             <button id="sp-auto-btn" type="button">Auto-popuni dan</button>
-            <button id="sp-reset-btn" class="secondary" type="button">Resetuj</button>
+            <button id="sp-reset-btn" class="secondary" type="button">Obriši sve</button>
             <button id="sp-export-btn" class="secondary" type="button">Kopiraj JSON</button>
           </div>
         </div>
@@ -234,6 +238,18 @@
             </thead>
             <tbody id="sp-coverage-body"></tbody>
           </table>
+        </div>
+
+        <div class="planner-toolbar no-print">
+          <div style="font-size:13px; color:var(--muted);">Lista dostavljača</div>
+          <label style="font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:6px;">
+            Sortiraj po:
+            <select id="sp-sort-select" style="padding:5px 8px; font-size:13px;">
+              <option value="shift">Rasporedu (po smjenama)</option>
+              <option value="category">Kategoriji (Jezgro / Povremeni / Sporadični)</option>
+              <option value="name">Imenu (A–Ž)</option>
+            </select>
+          </label>
         </div>
 
         <div class="planner-grid">
@@ -583,6 +599,12 @@
       } catch (_) { return {}; }
     }
 
+    function getCourierCategory(c) {
+      if (c.aktivnih_dana >= 14) return "Jezgro (14+ dana)";
+      if (c.aktivnih_dana >= 7) return "Povremeni (7–13 dana)";
+      return "Sporadični (≤ 6 dana)";
+    }
+
     function autoAssignDay(day, bufferPct) {
       const dayRows = demandRows.filter((r) => r.datum === day);
       if (!dayRows.length) return;
@@ -629,9 +651,21 @@
       savePlannerAssignments();
     }
 
+    function renderCourierRow(day, c) {
+      const key = `${day}_${c.agent_id}`;
+      const cur = assignments[key] || "off";
+      const shortBadge = c.aktivnih_dana < 7 ? `<span class="badge-short">kratak uzorak</span>` : "";
+      const opts = SHIFT_TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === cur ? "selected" : ""}>${t.label}</option>`).join("");
+      return `<div class="courier-row">
+        <span>${escapeHtml(c.ime)} <span class="muted-hm">(${c.cap_po_satu.toFixed(2)}/h · ${c.aktivnih_dana}d)</span>${shortBadge}</span>
+        <select data-key="${key}">${opts}</select>
+      </div>`;
+    }
+
     function renderPlanner() {
       const day = document.getElementById("sp-day-select").value;
       const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
+      const sortMode = document.getElementById("sp-sort-select").value;
       const dayRows = demandRows.filter((r) => r.datum === day).sort((a, b) => a.sat - b.sat);
 
       const haveAuto = {}, haveBike = {};
@@ -680,32 +714,34 @@
 
       const renderList = (elId, list) => {
         const el = document.getElementById(elId);
-        const groups = new Map();
-
-        for (const shId of SHIFT_ORDER) groups.set(shId, []);
-        for (const c of list) {
-          const shId = assignments[`${day}_${c.agent_id}`] || "off";
-          if (!groups.has(shId)) groups.set(shId, []);
-          groups.get(shId).push(c);
-        }
-
         const htmlParts = [];
-        for (const shId of SHIFT_ORDER) {
-          const items = (groups.get(shId) || []).sort((a, b) => b.cap_po_satu - a.cap_po_satu);
-          if (!items.length) continue;
 
-          const shLabel = SHIFT_TEMPLATES.find((t) => t.id === shId)?.label || shId;
-          htmlParts.push(`<div class="shift-group-header">${escapeHtml(shLabel)} (${items.length})</div>`);
-
-          for (const c of items) {
-            const key = `${day}_${c.agent_id}`;
-            const cur = assignments[key] || "off";
-            const shortBadge = c.aktivnih_dana < 7 ? `<span class="badge-short">kratak uzorak</span>` : "";
-            const opts = SHIFT_TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === cur ? "selected" : ""}>${t.label}</option>`).join("");
-            htmlParts.push(`<div class="courier-row">
-              <span>${escapeHtml(c.ime)} <span class="muted-hm">(${c.cap_po_satu.toFixed(2)}/h · ${c.aktivnih_dana}d)</span>${shortBadge}</span>
-              <select data-key="${key}">${opts}</select>
-            </div>`);
+        if (sortMode === "name") {
+          const sorted = [...list].sort((a, b) => a.ime.localeCompare(b.ime, "sr"));
+          for (const c of sorted) htmlParts.push(renderCourierRow(day, c));
+        } else if (sortMode === "category") {
+          const catOrder = ["Jezgro (14+ dana)", "Povremeni (7–13 dana)", "Sporadični (≤ 6 dana)"];
+          const groups = new Map(catOrder.map((k) => [k, []]));
+          for (const c of list) groups.get(getCourierCategory(c)).push(c);
+          for (const cat of catOrder) {
+            const items = (groups.get(cat) || []).sort((a, b) => b.cap_po_satu - a.cap_po_satu);
+            if (!items.length) continue;
+            htmlParts.push(`<div class="shift-group-header">${escapeHtml(cat)} (${items.length})</div>`);
+            for (const c of items) htmlParts.push(renderCourierRow(day, c));
+          }
+        } else {
+          const groups = new Map(SHIFT_ORDER.map((k) => [k, []]));
+          for (const c of list) {
+            const shId = assignments[`${day}_${c.agent_id}`] || "off";
+            if (!groups.has(shId)) groups.set(shId, []);
+            groups.get(shId).push(c);
+          }
+          for (const shId of SHIFT_ORDER) {
+            const items = (groups.get(shId) || []).sort((a, b) => b.cap_po_satu - a.cap_po_satu);
+            if (!items.length) continue;
+            const shLabel = SHIFT_TEMPLATES.find((t) => t.id === shId)?.label || shId;
+            htmlParts.push(`<div class="shift-group-header">${escapeHtml(shLabel)} (${items.length})</div>`);
+            for (const c of items) htmlParts.push(renderCourierRow(day, c));
           }
         }
 
@@ -751,11 +787,8 @@
           .filter((c) => !EXCLUDED_NAMES.has(normKey(c.ime || c.agent_title)))
           .map(normalizeCourier);
 
-        const saved = loadPlannerAssignments();
-        const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
-        [...new Set(demandRows.map((r) => r.datum))].forEach((d) => autoAssignDay(d, buf));
-        assignments = { ...assignments, ...saved };
-        savePlannerAssignments();
+        // Učitaj samo ono što je ručno ili ranije sačuvano; bez automatskog popunjavanja na startu
+        assignments = loadPlannerAssignments();
         plannerLoaded = true;
         renderPlanner();
       } catch (err) {
@@ -806,12 +839,8 @@
       titleDate.textContent = document.getElementById("sp-day-select").value;
       renderPlanner();
     });
-    document.getElementById("sp-buffer").addEventListener("input", () => {
-      assignments = {};
-      const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
-      [...new Set(demandRows.map((r) => r.datum))].forEach((d) => autoAssignDay(d, buf));
-      renderPlanner();
-    });
+    document.getElementById("sp-sort-select").addEventListener("change", renderPlanner);
+    document.getElementById("sp-buffer").addEventListener("input", renderPlanner);
     document.getElementById("sp-auto-btn").addEventListener("click", () => {
       const day = document.getElementById("sp-day-select").value;
       const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
