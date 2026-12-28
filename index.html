@@ -106,7 +106,12 @@
     #planner-view tr.warn td { background: var(--warn-bg); }
     #planner-view tr.err td { background: var(--err-bg); }
     .planner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
-    .planner-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: #fff; }
+    .planner-list { max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: #fff; }
+    .shift-group-header {
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      background: #f3f4f6; padding: 4px 8px; border-radius: 4px; margin: 10px 0 4px;
+    }
+    .shift-group-header:first-child { margin-top: 2px; }
     .courier-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 13px; gap: 8px; }
     .courier-row:last-child { border-bottom: none; }
     .courier-row select { padding: 4px 8px; font-size: 13px; }
@@ -486,9 +491,14 @@
       { id: "e16", label: "16–23h",  start: 16, end: 23 },
     ];
 
+    const SHIFT_ORDER = ["f08", "m09", "s11", "a14", "e16", "off"];
+
     const VEHICLE_OVERRIDES_BY_ID = {
       "19c78033-bdbf-483f-ba7c-25b19a5dd0cb": "bicikl", // Želimir Ćorković
       "e4c3f0bf-c126-4344-b922-ce3f35bad3f8": "bicikl", // Svjetlana Petković
+      "66bab71a-ecce-454b-aca6-be424df3a83d": "bicikl", // Nikola Tešanović
+      "fca9c24c-ca9c-42aa-81d3-40992caf677d": "bicikl", // Fedor Gajić
+      "77e38b4d-e3b6-4966-9949-3d7975576445": "bicikl", // Nikola Đurić
     };
 
     const NAME_NORMALIZATION = {
@@ -670,16 +680,36 @@
 
       const renderList = (elId, list) => {
         const el = document.getElementById(elId);
-        el.innerHTML = list.map((c) => {
-          const key = `${day}_${c.agent_id}`;
-          const cur = assignments[key] || "off";
-          const shortBadge = c.aktivnih_dana < 7 ? `<span class="badge-short">kratak uzorak</span>` : "";
-          const opts = SHIFT_TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === cur ? "selected" : ""}>${t.label}</option>`).join("");
-          return `<div class="courier-row">
-            <span>${escapeHtml(c.ime)} <span class="muted-hm">(${c.cap_po_satu.toFixed(2)}/h · ${c.aktivnih_dana}d)</span>${shortBadge}</span>
-            <select data-key="${key}">${opts}</select>
-          </div>`;
-        }).join("");
+        const groups = new Map();
+
+        for (const shId of SHIFT_ORDER) groups.set(shId, []);
+        for (const c of list) {
+          const shId = assignments[`${day}_${c.agent_id}`] || "off";
+          if (!groups.has(shId)) groups.set(shId, []);
+          groups.get(shId).push(c);
+        }
+
+        const htmlParts = [];
+        for (const shId of SHIFT_ORDER) {
+          const items = (groups.get(shId) || []).sort((a, b) => b.cap_po_satu - a.cap_po_satu);
+          if (!items.length) continue;
+
+          const shLabel = SHIFT_TEMPLATES.find((t) => t.id === shId)?.label || shId;
+          htmlParts.push(`<div class="shift-group-header">${escapeHtml(shLabel)} (${items.length})</div>`);
+
+          for (const c of items) {
+            const key = `${day}_${c.agent_id}`;
+            const cur = assignments[key] || "off";
+            const shortBadge = c.aktivnih_dana < 7 ? `<span class="badge-short">kratak uzorak</span>` : "";
+            const opts = SHIFT_TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === cur ? "selected" : ""}>${t.label}</option>`).join("");
+            htmlParts.push(`<div class="courier-row">
+              <span>${escapeHtml(c.ime)} <span class="muted-hm">(${c.cap_po_satu.toFixed(2)}/h · ${c.aktivnih_dana}d)</span>${shortBadge}</span>
+              <select data-key="${key}">${opts}</select>
+            </div>`);
+          }
+        }
+
+        el.innerHTML = htmlParts.join("");
         el.querySelectorAll("select").forEach((sel) => {
           sel.addEventListener("change", (e) => {
             assignments[e.target.dataset.key] = e.target.value;
@@ -789,10 +819,8 @@
       renderPlanner();
     });
     document.getElementById("sp-reset-btn").addEventListener("click", () => {
-      localStorage.removeItem(PLANNER_CONFIG.storageKey);
+      try { localStorage.removeItem(PLANNER_CONFIG.storageKey); } catch (_) {}
       assignments = {};
-      const buf = parseFloat(document.getElementById("sp-buffer").value || "12.5");
-      [...new Set(demandRows.map((r) => r.datum))].forEach((d) => autoAssignDay(d, buf));
       renderPlanner();
     });
     document.getElementById("sp-export-btn").addEventListener("click", async () => {
