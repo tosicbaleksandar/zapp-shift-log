@@ -152,7 +152,51 @@
     }
     .sub-card h3 { margin: 0 0 10px; font-size: 14px; }
 
-    /* Kill Switch Cards */
+    /* Kill Switch Cards & City Status Badge */
+    .ks-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .ks-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .ks-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .ks-status-on {
+      color: var(--green-text);
+      background: var(--green-bg);
+      border-color: #86efac;
+    }
+    .ks-status-off {
+      color: var(--red-text);
+      background: var(--red-bg);
+      border-color: #fca5a5;
+    }
+    .ks-status-loading {
+      color: var(--muted);
+      background: #f3f4f6;
+      border-color: var(--border);
+    }
+    .ks-status-error {
+      color: var(--amber-text);
+      background: var(--amber-bg);
+      border-color: #fcd34d;
+    }
     .ks-list { display: flex; flex-direction: column; gap: 14px; }
     .ks-card { border: 1px solid var(--border); border-radius: 10px; padding: 16px; background: #fff; }
     .ks-card-top {
@@ -290,6 +334,13 @@
 
       <!-- ===================== SEKCIJA 2: KILL SWITCH ===================== -->
       <div id="section-killswitch" class="hidden">
+        <div class="ks-top-bar">
+          <div id="ks-city-status" class="ks-status ks-status-loading">
+            <span class="ks-dot"></span>
+            <span id="ks-city-status-text">Status grada: Provjeravam...</span>
+          </div>
+        </div>
+
         <div class="stats">
           <div class="stat"><div class="stat-label">Ukupno gašenja</div><div class="stat-value" id="ks-stat-runs">0</div></div>
           <div class="stat"><div class="stat-label">Ukupno trajanje</div><div class="stat-value" id="ks-stat-mins">0 min</div></div>
@@ -452,7 +503,7 @@
     const ksContainer = document.getElementById("ks-container");
 
     // Stanje
-    let activeReport = "shifts"; // "shifts" | "killswitch" | "analytics" | "planner"
+    let activeReport = "shifts";
     let shiftsViewMode = "shifts";
     let allShiftRows = [];
     let allKsRuns = [];
@@ -580,7 +631,44 @@
     }
 
     // ===================== MODUL 2: KILL SWITCH =====================
+    async function refreshCityKillSwitchStatus() {
+      const badge = document.getElementById("ks-city-status");
+      const text = document.getElementById("ks-city-status-text");
+      if (!badge || !text) return;
+
+      badge.className = "ks-status ks-status-loading";
+      text.textContent = "Status grada: Provjeravam...";
+
+      try {
+        const { data, error } = await sb
+          .from("killswitch_runs")
+          .select("id, city_slug, shutdown_at, triggered_by")
+          .eq("status", "shutdown_active")
+          .order("shutdown_at", { ascending: false })
+          .limit(1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          const run = data[0];
+          const timeLocal = formatTimeLocal(run.shutdown_at);
+          badge.className = "ks-status ks-status-off";
+          text.textContent = `Status grada: Ugašen (od ${timeLocal})`;
+          badge.title = `Aktivan run ID: ${run.id} | Grad: ${run.city_slug || "—"} | Okidač: ${run.triggered_by || "nepoznato"}`;
+        } else {
+          badge.className = "ks-status ks-status-on";
+          text.textContent = "Status grada: Zappaljen";
+          badge.title = "Nema aktivnih shutdown_active zapisa u bazi.";
+        }
+      } catch (err) {
+        badge.className = "ks-status ks-status-error";
+        text.textContent = "Status grada: Greška provjere";
+        badge.title = err?.message || "Nije moguće kontaktirati Supabase.";
+      }
+    }
+
     async function loadKillSwitch() {
+      refreshCityKillSwitchStatus();
       const selectedDate = datePicker.value;
       ksContainer.innerHTML = '<div class="empty">Učitavanje...</div>';
       const base = new Date(`${selectedDate}T00:00:00Z`);
@@ -759,11 +847,11 @@
     const SHIFT_ORDER = ["f08", "m09", "s11", "a14", "e16", "off"];
 
     const VEHICLE_OVERRIDES_BY_ID = {
-      "19c78033-bdbf-483f-ba7c-25b19a5dd0cb": "bicikl", // Želimir Ćorković
-      "e4c3f0bf-c126-4344-b922-ce3f35bad3f8": "bicikl", // Svjetlana Petković
-      "66bab71a-ecce-454b-aca6-be424df3a83d": "bicikl", // Nikola Tešanović
-      "fca9c24c-ca9c-42aa-81d3-40992caf677d": "bicikl", // Fedor Gajić
-      "77e38b4d-e3b6-4966-9949-3d7975576445": "bicikl", // Nikola Đurić
+      "19c78033-bdbf-483f-ba7c-25b19a5dd0cb": "bicikl",
+      "e4c3f0bf-c126-4344-b922-ce3f35bad3f8": "bicikl",
+      "66bab71a-ecce-454b-aca6-be424df3a83d": "bicikl",
+      "fca9c24c-ca9c-42aa-81d3-40992caf677d": "bicikl",
+      "77e38b4d-e3b6-4966-9949-3d7975576445": "bicikl",
     };
 
     const NAME_NORMALIZATION = {
